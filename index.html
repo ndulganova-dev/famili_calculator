@@ -1,0 +1,1541 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Семейный калькулятор бюджета</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --bg-card: #ffffff;
+      --border: #e2e8f0;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --accent: #3b82f6;
+      --accent-light: #eff6ff;
+      --income: #059669;
+      --income-bg: #ecfdf5;
+      --expense: #dc2626;
+      --expense-bg: #fef2f2;
+      --savings: #7c3aed;
+      --savings-bg: #f5f3ff;
+      --debt: #d97706;
+      --debt-bg: #fffbeb;
+      --balance: #0891b2;
+      --balance-bg: #ecfeff;
+      --radius: 16px;
+      --radius-sm: 10px;
+      --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+      --shadow-lg: 0 8px 32px rgba(15, 23, 42, 0.1);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      background-image:
+        radial-gradient(ellipse 70% 50% at 50% -10%, rgba(59,130,246,0.08), transparent),
+        radial-gradient(ellipse 50% 40% at 100% 0%, rgba(124,58,237,0.05), transparent);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    .app { max-width: 1280px; margin: 0 auto; padding: 20px 16px 48px; }
+    .header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+    .header h1 { font-size: clamp(1.35rem, 4vw, 1.85rem); font-weight: 700; }
+    .header p { color: var(--text-muted); font-size: 0.9rem; margin-top: 4px; }
+    .header__controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .select-wrap {
+      display: flex; align-items: center; gap: 8px;
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 8px 12px; box-shadow: var(--shadow);
+    }
+    .select-wrap label { font-size: 0.85rem; color: var(--text-muted); white-space: nowrap; }
+    select { border: none; background: transparent; font-size: 0.9rem; font-weight: 600; color: var(--text); cursor: pointer; outline: none; max-width: 200px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px;
+      border: none; border-radius: var(--radius-sm); font-size: 0.875rem; font-weight: 600;
+      cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; white-space: nowrap;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn--primary { background: var(--accent); color: #fff; box-shadow: 0 2px 8px rgba(59,130,246,0.35); }
+    .btn--ghost { background: var(--bg-card); color: var(--text); border: 1px solid var(--border); }
+    .btn--danger { background: var(--expense-bg); color: var(--expense); border: 1px solid #fecaca; }
+    .btn--sm { padding: 6px 10px; font-size: 0.8rem; }
+    .period-badge {
+      display: inline-block; background: var(--accent-light); color: var(--accent);
+      padding: 6px 14px; border-radius: 20px; font-size: 0.85rem; font-weight: 600; margin-bottom: 16px;
+    }
+    .dashboard {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px;
+    }
+    .dash-card {
+      background: var(--bg-card); border-radius: var(--radius); padding: 16px 18px;
+      border: 1px solid var(--border); box-shadow: var(--shadow); position: relative; overflow: hidden;
+    }
+    .dash-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+    .dash-card--income::before { background: var(--income); }
+    .dash-card--expense::before { background: var(--expense); }
+    .dash-card--savings::before { background: var(--savings); }
+    .dash-card--debt::before { background: var(--debt); }
+    .dash-card--balance::before { background: var(--balance); }
+    .dash-card__label { font-size: 0.72rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    .dash-card__value { font-size: clamp(1rem, 2.5vw, 1.4rem); font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .dash-card--income .dash-card__value { color: var(--income); }
+    .dash-card--expense .dash-card__value { color: var(--expense); }
+    .dash-card--savings .dash-card__value { color: var(--savings); }
+    .dash-card--debt .dash-card__value { color: var(--debt); }
+    .dash-card--balance .dash-card__value { color: var(--balance); }
+    .section {
+      background: var(--bg-card); border-radius: var(--radius); border: 1px solid var(--border);
+      box-shadow: var(--shadow); margin-bottom: 20px; overflow: hidden;
+    }
+    .section__head {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      padding: 16px 20px; border-bottom: 1px solid var(--border); background: #fafbfc;
+    }
+    .section__title { font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .section__icon {
+      width: 32px; height: 32px; border-radius: 8px;
+      display: flex; align-items: center; justify-content: center; font-size: 1rem;
+    }
+    .section__icon--income { background: var(--income-bg); }
+    .section__icon--savings { background: var(--savings-bg); }
+    .section__icon--expense { background: var(--expense-bg); }
+    .section__icon--debt { background: var(--debt-bg); }
+    .section__icon--analytics { background: var(--accent-light); }
+    .section__icon--totals { background: var(--balance-bg); }
+    .section__icon--archive { background: #f1f5f9; }
+    .section__body { padding: 18px 20px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th {
+      text-align: left; padding: 10px 12px; font-size: 0.72rem; font-weight: 600;
+      color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em;
+      border-bottom: 2px solid var(--border); background: #f8fafc;
+    }
+    td { padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #f8fafc; }
+    .amount { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .amount--fact { color: var(--income); }
+    .amount--remain { color: var(--debt); }
+    .amount--total { font-size: 1rem; color: var(--income); }
+    .amount--over { color: #dc2626; font-weight: 700; }
+    .amount--under { color: #059669; font-weight: 700; }
+    .amount--done { color: #2563eb; font-weight: 700; }
+    .amount--pending { color: var(--text-muted); }
+    .status-label { font-size: 0.72rem; font-weight: 600; display: block; text-transform: uppercase; letter-spacing: 0.03em; }
+    .status-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 8px; border-radius: 20px; font-size: 0.72rem; font-weight: 700;
+    }
+    .status-chip--over { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
+    .status-chip--under { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
+    .status-chip--done { background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; }
+    .status-chip--pending { background: #f8fafc; color: var(--text-muted); border: 1px solid var(--border); }
+    .alert-icon {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 20px; height: 20px; border-radius: 50%;
+      background: #fef2f2; color: #dc2626; font-size: 0.75rem;
+      animation: pulse-alert 2s ease-in-out infinite;
+    }
+    @keyframes pulse-alert { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+    tr.tr--over td { background: #fff5f5 !important; }
+    tr.tr--over td:first-child { box-shadow: inset 3px 0 0 #dc2626; }
+    tr.tr--under td { background: #fafff9; }
+    tr.tr--done td { background: #f8fbff; }
+    .savings-card--over { border-color: #fecaca !important; background: linear-gradient(135deg,#fef2f2,#fff) !important; }
+    .savings-card--under { border-color: #a7f3d0 !important; }
+    .savings-card--done { border-color: #bfdbfe !important; }
+    .debt-stat--over { border-color: #fecaca; background: #fef2f2; }
+    .debt-stat--over .debt-stat__value { color: #dc2626; }
+    .debt-stat--under { border-color: #a7f3d0; background: #ecfdf5; }
+    .debt-stat--under .debt-stat__value { color: #059669; }
+    .debt-stat--done { border-color: #bfdbfe; background: #eff6ff; }
+    .debt-stat--done .debt-stat__value { color: #2563eb; }
+    .input-text {
+      width: 100%; padding: 8px 10px; border: 1px solid var(--border);
+      border-radius: 8px; font-size: 0.9rem; outline: none;
+    }
+    .input-text:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,130,246,0.15); }
+    input[type="range"] { width: 130px; accent-color: var(--accent); vertical-align: middle; }
+    .range-wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .hint { font-size: 0.8rem; color: var(--text-muted); }
+    .savings-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .auto-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .auto-card {
+      border-radius: var(--radius-sm); padding: 18px; border: 1px solid var(--border);
+      text-align: center; background: #fafbfc; transition: transform 0.2s;
+    }
+    .auto-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+    .auto-card:nth-child(1) { background: linear-gradient(135deg,#f5f3ff,#ede9fe); border-color: #ddd6fe; }
+    .auto-card:nth-child(2) { background: linear-gradient(135deg,#fdf4ff,#fae8ff); border-color: #f0abfc; }
+    .auto-card:nth-child(3) { background: linear-gradient(135deg,#eff6ff,#dbeafe); border-color: #bfdbfe; }
+    .auto-card--over { border-color: #fecaca !important; background: linear-gradient(135deg,#fef2f2,#fff) !important; }
+    .auto-card--under { border-color: #a7f3d0 !important; }
+    .auto-card--done { border-color: #bfdbfe !important; }
+    .auto-total {
+      grid-column: 1 / -1; padding: 16px 20px; border-radius: var(--radius-sm);
+      background: #f8fafc; border: 1px dashed var(--border); text-align: center;
+    }
+    .savings-summary {
+      padding: 20px; border-radius: var(--radius-sm); background: var(--savings-bg);
+      border: 1px solid #ddd6fe; text-align: center;
+    }
+    .savings-summary__value { font-size: 1.5rem; font-weight: 800; color: var(--savings); margin-top: 6px; }
+    .savings-card {
+      border-radius: var(--radius-sm); padding: 18px; border: 1px solid var(--border);
+      text-align: center; transition: transform 0.2s;
+    }
+    .savings-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+    .savings-card:nth-child(1) { background: linear-gradient(135deg,#f5f3ff,#ede9fe); border-color: #ddd6fe; }
+    .savings-card:nth-child(2) { background: linear-gradient(135deg,#fdf4ff,#fae8ff); border-color: #f0abfc; }
+    .savings-card__emoji { font-size: 1.6rem; margin-bottom: 6px; }
+    .savings-card__name { font-size: 0.82rem; color: var(--text-muted); font-weight: 500; }
+    .savings-card__amount { font-size: 1.25rem; font-weight: 700; color: var(--savings); margin-top: 4px; }
+    .savings-card__formula { font-size: 0.72rem; color: var(--text-muted); margin-top: 4px; }
+    .debt-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+    .debt-grid--secondary { grid-template-columns: repeat(2, 1fr); margin-top: 14px; }
+    .debt-stat {
+      background: var(--debt-bg); border: 1px solid #fde68a; border-radius: var(--radius-sm);
+      padding: 16px; text-align: center;
+    }
+    .debt-stat__label { font-size: 0.75rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; }
+    .debt-stat__value { font-size: 1.2rem; font-weight: 700; color: var(--debt); margin-top: 4px; }
+    .progress-bar { height: 10px; background: #e2e8f0; border-radius: 5px; overflow: hidden; margin: 12px 0 6px; }
+    .progress-bar__fill { height: 100%; background: linear-gradient(90deg, #f59e0b, #10b981); border-radius: 5px; transition: width 0.4s; }
+    .debt-pay-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+    .debt-pay-row .input-text { max-width: 160px; }
+    .totals-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .total-card { border-radius: var(--radius); padding: 20px 14px; text-align: center; border: 1px solid var(--border); }
+    .total-card--income { background: var(--income-bg); border-color: #a7f3d0; }
+    .total-card--expense { background: var(--expense-bg); border-color: #fecaca; }
+    .total-card--savings { background: var(--savings-bg); border-color: #ddd6fe; }
+    .total-card--debt { background: var(--debt-bg); border-color: #fde68a; }
+    .total-card--balance { background: var(--balance-bg); border-color: #a5f3fc; }
+    .total-card__label { font-size: 0.72rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; }
+    .total-card__value { font-size: clamp(1.1rem, 2.5vw, 1.5rem); font-weight: 800; margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .total-card--income .total-card__value { color: var(--income); }
+    .total-card--expense .total-card__value { color: var(--expense); }
+    .total-card--savings .total-card__value { color: var(--savings); }
+    .total-card--debt .total-card__value { color: var(--debt); }
+    .total-card--balance .total-card__value { color: var(--balance); }
+    .total-card__formula { font-size: 0.68rem; color: var(--text-muted); margin-top: 6px; line-height: 1.35; }
+    .charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .chart-box { background: #fafbfc; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px; }
+    .chart-box--wide { grid-column: 1 / -1; }
+    .chart-box h3 { font-size: 0.82rem; font-weight: 600; color: var(--text-muted); margin-bottom: 10px; text-align: center; }
+    .chart-canvas-wrap { position: relative; height: 240px; }
+    .chart-canvas-wrap--tall { height: 280px; }
+    .archive-list { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
+    .archive-item {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+      cursor: pointer; transition: background 0.15s, border-color 0.15s;
+    }
+    .archive-item:hover { background: var(--accent-light); border-color: #bfdbfe; }
+    .archive-item.active { background: var(--accent-light); border-color: var(--accent); }
+    .archive-item__period { font-weight: 600; font-size: 0.9rem; }
+    .archive-item__stats { display: flex; gap: 12px; font-size: 0.78rem; color: var(--text-muted); flex-wrap: wrap; }
+    .archive-item__stats span { font-variant-numeric: tabular-nums; }
+    .archive-empty { text-align: center; color: var(--text-muted); padding: 24px; font-size: 0.9rem; }
+    .modal-overlay {
+      display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.45);
+      z-index: 1000; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-overlay.active { display: flex; }
+    .modal {
+      background: var(--bg-card); border-radius: var(--radius); padding: 24px;
+      width: 100%; max-width: 400px; box-shadow: var(--shadow-lg);
+    }
+    .modal h2 { font-size: 1.1rem; margin-bottom: 14px; }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); margin-bottom: 5px; }
+    .modal__actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+    .badge {
+      display: inline-block; padding: 3px 8px; border-radius: 20px;
+      font-size: 0.7rem; font-weight: 600; background: var(--accent-light); color: var(--accent);
+    }
+    .badge--auto { background: #f1f5f9; color: var(--text-muted); }
+    .badge--due { background: var(--debt-bg); color: var(--debt); }
+    .badge--extra { background: var(--debt-bg); color: var(--debt); }
+    .row-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+    .income-row--business { background: #fffbeb; }
+    .income-row--business td { border-top: 2px dashed #fde68a; }
+    .footer-note { text-align: center; color: var(--text-muted); font-size: 0.8rem; margin-top: 20px; }
+    .analytics-note { text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 20px; }
+    #exportArea { background: var(--bg); }
+    @media (max-width: 1000px) {
+      .dashboard, .totals-grid { grid-template-columns: repeat(3, 1fr); }
+      .debt-grid { grid-template-columns: repeat(2, 1fr); }
+      .debt-grid--secondary { grid-template-columns: 1fr; }
+      .savings-grid, .auto-grid { grid-template-columns: 1fr; }
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 600px) {
+      .dashboard, .totals-grid, .debt-grid { grid-template-columns: 1fr; }
+      .header__controls { width: 100%; }
+      .select-wrap { flex: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="exportArea">
+    <header class="header">
+      <div>
+        <h1>Семейный калькулятор бюджета</h1>
+        <p>Учёт по периодам: 15-го — 14-го числа</p>
+      </div>
+      <div class="header__controls">
+        <div class="select-wrap">
+          <label for="yearSelect">Год:</label>
+          <select id="yearSelect"></select>
+        </div>
+        <div class="select-wrap">
+          <label for="periodSelect">Период:</label>
+          <select id="periodSelect"></select>
+        </div>
+        <button class="btn btn--ghost" id="btnExport">📄 PDF</button>
+        <button class="btn btn--danger" id="btnReset">Сбросить период</button>
+      </div>
+    </header>
+
+    <div class="period-badge" id="periodLabel">—</div>
+
+    <div class="dashboard">
+      <div class="dash-card dash-card--income">
+        <div class="dash-card__label">Доходы</div>
+        <div class="dash-card__value" id="dashIncome">0 ₽</div>
+      </div>
+      <div class="dash-card dash-card--expense">
+        <div class="dash-card__label">Расходы</div>
+        <div class="dash-card__value" id="dashExpenses">0 ₽</div>
+      </div>
+      <div class="dash-card dash-card--debt">
+        <div class="dash-card__label">Остаток долга</div>
+        <div class="dash-card__value" id="dashDebt">0 ₽</div>
+      </div>
+      <div class="dash-card dash-card--balance">
+        <div class="dash-card__label">Остаток</div>
+        <div class="dash-card__value" id="dashBalance">0 ₽</div>
+      </div>
+    </div>
+
+    <!-- Архив -->
+    <section class="section">
+      <div class="section__head">
+        <div class="section__title">
+          <span class="section__icon section__icon--archive">📁</span>
+          Архив периодов
+        </div>
+      </div>
+      <div class="section__body">
+        <div class="archive-list" id="archiveList"></div>
+      </div>
+    </section>
+
+    <!-- Доходы -->
+    <section class="section">
+      <div class="section__head">
+        <div class="section__title">
+          <span class="section__icon section__icon--income">💰</span>
+          Доходы
+        </div>
+        <span class="badge" id="incomeBadge">Факт: 0 ₽</span>
+      </div>
+      <div class="section__body">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Источник</th>
+                <th>План</th>
+                <th>Факт</th>
+                <th>Осталось</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="incomeTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Автоматические отчисления -->
+    <section class="section">
+      <div class="section__head">
+        <div class="section__title">
+          <span class="section__icon section__icon--analytics">⚙️</span>
+          Автоматические отчисления
+        </div>
+        <span class="badge badge--extra">информационный блок</span>
+      </div>
+      <div class="section__body">
+        <p class="hint" style="margin-bottom:14px">Автоматическое распределение средств на основании внесённых доходов. Не влияет на расчёт доходов и расходов.</p>
+        <div class="auto-grid" id="autoAllocCards"></div>
+      </div>
+    </section>
+
+    <!-- Расходы -->
+    <section class="section">
+      <div class="section__head">
+        <div class="section__title">
+          <span class="section__icon section__icon--expense">🛒</span>
+          Расходы
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="badge" id="expenseBadge">Факт: 0 ₽</span>
+          <button class="btn btn--primary btn--sm" id="btnAddExpense">+ Добавить расход</button>
+        </div>
+      </div>
+      <div class="section__body">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Категория</th>
+                <th>План</th>
+                <th>Факт</th>
+                <th>Осталось</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="expenseTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Долг Нади -->
+    <section class="section">
+      <div class="section__head">
+        <div class="section__title">
+          <span class="section__icon section__icon--debt">💳</span>
+          Платёж по долгу Нади
+        </div>
+        <span class="badge badge--due" id="debtBadge">Остаток: 160 000 ₽</span>
+      </div>
+      <div class="section__body" id="debtSection"></div>
+    </section>
+
+    <!-- Аналитика периода -->
+    <section class="section">
+      <div class="section__head">
+        <div class="section__title">
+          <span class="section__icon section__icon--analytics">📊</span>
+          Аналитика текущего периода
+        </div>
+      </div>
+      <div class="section__body">
+        <div class="charts-grid">
+          <div class="chart-box">
+            <h3>Распределение расходов</h3>
+            <div class="chart-canvas-wrap"><canvas id="chartExpenses"></canvas></div>
+          </div>
+          <div class="chart-box">
+            <h3>Источники дохода</h3>
+            <div class="chart-canvas-wrap"><canvas id="chartIncome"></canvas></div>
+          </div>
+          <div class="chart-box chart-box--wide">
+            <h3>Доходы · Расходы · Остаток</h3>
+            <div class="chart-canvas-wrap chart-canvas-wrap--tall"><canvas id="chartBar"></canvas></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Аналитика по периодам -->
+    <section class="section">
+      <div class="section__head">
+        <div class="section__title">
+          <span class="section__icon section__icon--analytics">📈</span>
+          Аналитика по периодам
+        </div>
+      </div>
+      <div class="section__body">
+        <div class="charts-grid" id="crossAnalytics">
+          <div class="chart-box">
+            <h3>Сравнение расходов между периодами</h3>
+            <div class="chart-canvas-wrap"><canvas id="chartCompareExp"></canvas></div>
+          </div>
+          <div class="chart-box">
+            <h3>Сравнение доходов между периодами</h3>
+            <div class="chart-canvas-wrap"><canvas id="chartCompareInc"></canvas></div>
+          </div>
+          <div class="chart-box chart-box--wide">
+            <h3>Топ категорий расходов (все периоды)</h3>
+            <div class="chart-canvas-wrap chart-canvas-wrap--tall"><canvas id="chartTopCat"></canvas></div>
+          </div>
+          <div class="chart-box">
+            <h3>Динамика расходов</h3>
+            <div class="chart-canvas-wrap"><canvas id="chartExpDyn"></canvas></div>
+          </div>
+          <div class="chart-box">
+            <h3>Динамика доходов</h3>
+            <div class="chart-canvas-wrap"><canvas id="chartIncDyn"></canvas></div>
+          </div>
+          <div class="chart-box chart-box--wide">
+            <h3>Финансовый результат по периодам</h3>
+            <div class="chart-canvas-wrap chart-canvas-wrap--tall"><canvas id="chartResult"></canvas></div>
+          </div>
+        </div>
+        <div class="analytics-note" id="analyticsNote" style="display:none"></div>
+      </div>
+    </section>
+
+    <!-- Итоги -->
+    <section class="section">
+      <div class="section__head">
+        <div class="section__title">
+          <span class="section__icon section__icon--totals">📋</span>
+          Итоговый баланс периода
+        </div>
+      </div>
+      <div class="section__body">
+        <div class="totals-grid" id="totalsGrid"></div>
+      </div>
+    </section>
+
+    <p class="footer-note">Данные сохраняются в архиве браузера · <span id="footerPeriod"></span></p>
+  </div>
+
+  <!-- Модал: внести доход -->
+  <div class="modal-overlay" id="incomeModal">
+    <div class="modal">
+      <h2 id="incomeModalTitle">Внести сумму</h2>
+      <p class="hint" id="incomeModalHint" style="margin-bottom:12px"></p>
+      <div class="form-group">
+        <label for="incomeAmount">Сумма (₽)</label>
+        <input type="number" class="input-text" id="incomeAmount" min="0" step="100" placeholder="0">
+      </div>
+      <div class="modal__actions">
+        <button class="btn btn--ghost" id="btnCancelIncome">Отмена</button>
+        <button class="btn btn--primary" id="btnSaveIncome">Внести</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модал: добавить категорию расхода -->
+  <div class="modal-overlay" id="expenseModal">
+    <div class="modal">
+      <h2>Добавить расход</h2>
+      <div class="form-group">
+        <label for="expenseName">Название</label>
+        <input type="text" class="input-text" id="expenseName" placeholder="Например: Подарки">
+      </div>
+      <div class="form-group">
+        <label for="expenseAmount">Плановая сумма (₽)</label>
+        <input type="number" class="input-text" id="expenseAmount" min="0" step="100" placeholder="0">
+      </div>
+      <div class="modal__actions">
+        <button class="btn btn--ghost" id="btnCancelExpense">Отмена</button>
+        <button class="btn btn--primary" id="btnSaveExpense">Добавить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модал: внести / изменить расход -->
+  <div class="modal-overlay" id="expensePayModal">
+    <div class="modal">
+      <h2 id="expensePayModalTitle">Внести сумму</h2>
+      <p class="hint" id="expensePayModalHint" style="margin-bottom:12px"></p>
+      <div class="form-group">
+        <label for="expensePayAmount" id="expensePayAmountLabel">Сумма (₽)</label>
+        <input type="number" class="input-text" id="expensePayAmount" min="0" step="100" placeholder="0">
+      </div>
+      <div class="modal__actions">
+        <button class="btn btn--ghost" id="btnCancelExpensePay">Отмена</button>
+        <button class="btn btn--primary" id="btnSaveExpensePay">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const MONTHS_GEN = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+    const PERIOD_START_DAY = 15;
+    const STORAGE_KEY = 'familyBudgetCalc_v3';
+    const NIKITA_DAYS = 26;
+    const NIKITA_RATE = 4500;
+    const NIKITA_WANTS_RATE = 300;
+    const NADI_SALARY_PLAN = 110000;
+    const RENT_INCOME_PLAN = 22000;
+    const DEBT_TOTAL = 160000;
+    const DEBT_MONTHLY = 10000;
+    const DEBT_START_MONTH = 8;
+    const DEBT_START_DAY = 1;
+
+    const MANDATORY_EXPENSES = [
+      { id: 'credit1', name: 'Кредит №1', plan: 34000 },
+      { id: 'carCredit', name: 'Кредит на автомобиль', plan: 56900 },
+      { id: 'businessExp', name: 'Бизнес-расходы', plan: 13156 },
+      { id: 'assistant', name: 'Ассистент', plan: 18000 },
+      { id: 'groceries', name: 'Продукты', plan: 25000 },
+      { id: 'gas', name: 'Бензин', plan: 5000 },
+      { id: 'unexpected', name: 'Непредвиденные нужды', plan: 5000 },
+      { id: 'utilities', name: 'Коммунальные услуги', plan: 6000 },
+      { id: 'electricity', name: 'Электричество', plan: 3000 },
+      { id: 'warehouse', name: 'Склад', plan: 2900 },
+      { id: 'rentExp', name: 'Аренда квартиры', plan: 30000 },
+      { id: 'nadiPersonal', name: 'Личные расходы Нади', plan: 17250 },
+      { id: 'chemistry', name: 'Бытовая химия', plan: 3000 },
+      { id: 'meat', name: 'Мясо', plan: 10000 }
+    ];
+
+    const DEFAULT_PERIOD = {
+      businessPlan: 0,
+      incomeFact: { nadi: 0, nikita: 0, rent: 0, business: 0 },
+      expenseFact: {},
+      customExpenses: [],
+      debtPayment: 0
+    };
+
+    let appState = { periods: {}, currentPeriodKey: null };
+    let charts = {};
+    let incomeModalId = null;
+    let incomeModalMode = 'add';
+    let expensePayTarget = null;
+    let expensePayMode = 'add';
+
+    function formatRub(n) {
+      const num = Math.round(Number(n) || 0);
+      return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ₽';
+    }
+
+    function calcPlanStatus(plan, fact) {
+      plan = Number(plan) || 0;
+      fact = Number(fact) || 0;
+      if (plan <= 0 && fact <= 0) return { status: 'pending', remaining: 0, overshoot: 0 };
+      if (fact === 0) return { status: 'pending', remaining: plan, overshoot: 0 };
+      if (fact > plan) return { status: 'over', remaining: 0, overshoot: fact - plan };
+      if (fact < plan) return { status: 'under', remaining: plan - fact, overshoot: 0 };
+      return { status: 'done', remaining: 0, overshoot: 0 };
+    }
+
+    function aggregateStatus(items) {
+      const overshoot = items.reduce((s, i) => s + (i.status === 'over' ? i.overshoot : 0), 0);
+      const remaining = items.reduce((s, i) => s + (i.status === 'under' || i.status === 'pending' ? i.remaining : 0), 0);
+      const hasOver = items.some(i => i.status === 'over');
+      const allDone = items.length > 0 && items.every(i => i.status === 'done' || (i.plan === 0 && i.fact === 0));
+      return { overshoot, remaining, hasOver, allDone };
+    }
+
+    function alertIcon(status) {
+      return status === 'over' ? '<span class="alert-icon" title="Превышение плана">!</span> ' : '';
+    }
+
+    function statusChip(st, type) {
+      const overLabel = type === 'income' ? 'Превышение' : 'Перерасход';
+      if (st.status === 'over') return '<span class="status-chip status-chip--over">⚠ ' + overLabel + ': +' + formatRub(st.overshoot) + '</span>';
+      if (st.status === 'under') return '<span class="status-chip status-chip--under">Осталось: ' + formatRub(st.remaining) + '</span>';
+      if (st.status === 'done') return '<span class="status-chip status-chip--done">✓ План выполнен</span>';
+      if (st.status === 'pending') return '<span class="status-chip status-chip--under">Осталось: ' + formatRub(st.remaining) + '</span>';
+      return '';
+    }
+
+    function rowClass(st) {
+      if (st.status === 'over') return ' tr--over';
+      if (st.status === 'under' || st.status === 'pending') return ' tr--under';
+      if (st.status === 'done') return ' tr--done';
+      return '';
+    }
+
+    function factCellClass(st, hasFact) {
+      if (st.status === 'over') return 'amount amount--over';
+      if (st.status === 'done') return 'amount amount--done';
+      if (hasFact && st.status === 'under') return 'amount amount--fact';
+      if (hasFact) return 'amount amount--fact';
+      return 'amount amount--pending';
+    }
+
+    function diffCell(st, type) {
+      const overLabel = type === 'income' ? 'Превышение' : 'Перерасход';
+      if (st.status === 'over') {
+        return '<td class="amount amount--over"><span class="status-label">' + overLabel + '</span>+' + formatRub(st.overshoot).slice(1) + '</td>';
+      }
+      if (st.status === 'under' || st.status === 'pending') {
+        return '<td class="amount amount--under"><span class="status-label">Осталось</span>' + formatRub(st.remaining) + '</td>';
+      }
+      return '<td class="amount amount--done"><span class="status-label">Статус</span>✓ Выполнен</td>';
+    }
+
+    function totalDiffCell(agg, type) {
+      if (agg.hasOver) {
+        const label = type === 'income' ? 'Превышение' : 'Перерасход';
+        return '<td class="amount amount--over"><span class="status-label">' + label + '</span>+' + formatRub(agg.overshoot).slice(1) + '</td>';
+      }
+      if (agg.remaining > 0) {
+        return '<td class="amount amount--under"><span class="status-label">Осталось</span>' + formatRub(agg.remaining) + '</td>';
+      }
+      return '<td class="amount amount--done"><span class="status-label">Статус</span>✓ Выполнен</td>';
+    }
+
+    function formatPeriodKey(year, startMonth1) {
+      return year + '-' + String(startMonth1).padStart(2, '0');
+    }
+
+    function parsePeriodKey(key) {
+      const [ys, ms] = key.split('-');
+      return { year: +ys, startMonth: +ms };
+    }
+
+    function comparePeriodKeys(a, b) {
+      const pa = parsePeriodKey(a), pb = parsePeriodKey(b);
+      if (pa.year !== pb.year) return pa.year - pb.year;
+      return pa.startMonth - pb.startMonth;
+    }
+
+    function getPeriodEndParts(year, startMonth1) {
+      let endMonth = startMonth1 + 1, endYear = year;
+      if (endMonth > 12) { endMonth = 1; endYear++; }
+      return { endYear, endMonth };
+    }
+
+    function formatPeriodLabel(key) {
+      const { year, startMonth } = parsePeriodKey(key);
+      const { endYear, endMonth } = getPeriodEndParts(year, startMonth);
+      const yEnd = endYear !== year ? ' ' + endYear : '';
+      return '15 ' + MONTHS_GEN[startMonth - 1] + ' — 14 ' + MONTHS_GEN[endMonth - 1] + yEnd;
+    }
+
+    function formatPeriodLabelShort(key) {
+      const { year, startMonth } = parsePeriodKey(key);
+      const { endMonth } = getPeriodEndParts(year, startMonth);
+      return MONTHS_GEN[startMonth - 1].slice(0, 3) + '–' + MONTHS_GEN[endMonth - 1].slice(0, 3) + ' ' + year;
+    }
+
+    function getPeriodKeyForDate(date) {
+      date = date || new Date();
+      const d = date.getDate(), m = date.getMonth() + 1, y = date.getFullYear();
+      if (d >= PERIOD_START_DAY) return formatPeriodKey(y, m);
+      let sm = m - 1, sy = y;
+      if (sm < 1) { sm = 12; sy--; }
+      return formatPeriodKey(sy, sm);
+    }
+
+    function listPeriodKeysForYear(year) {
+      return Array.from({ length: 12 }, (_, i) => formatPeriodKey(year, i + 1));
+    }
+
+    function listAllSavedPeriodKeys() {
+      return Object.keys(appState.periods).filter(k => /^\d{4}-\d{2}$/.test(k));
+    }
+
+    function listAllSavedPeriodKeysAsc() {
+      return listAllSavedPeriodKeys().sort(comparePeriodKeys);
+    }
+
+    function getYearRange() {
+      const years = new Set(listAllSavedPeriodKeys().map(k => parsePeriodKey(k).year));
+      const nowY = new Date().getFullYear();
+      years.add(nowY); years.add(nowY - 1); years.add(nowY + 1);
+      return [...years].sort((a, b) => a - b);
+    }
+
+    function ensurePeriodData(key) {
+      if (!appState.periods[key]) {
+        appState.periods[key] = JSON.parse(JSON.stringify(DEFAULT_PERIOD));
+      }
+      const md = appState.periods[key];
+      if (!md.incomeFact) md.incomeFact = { nadi: 0, nikita: 0, rent: 0, business: 0 };
+      if (!md.expenseFact) md.expenseFact = {};
+      if (!md.customExpenses) md.customExpenses = [];
+      md.customExpenses.forEach(e => {
+        if (e.plan === undefined) {
+          e.plan = Number(e.amount) || 0;
+          e.fact = Number(e.fact) || 0;
+          delete e.amount;
+        }
+      });
+      return md;
+    }
+
+    function isDebtDueInPeriod(periodKey) {
+      const { startMonth } = parsePeriodKey(periodKey);
+      return startMonth >= DEBT_START_MONTH - 1;
+    }
+
+    function getAllDebtPaymentsAsc() {
+      return listAllSavedPeriodKeysAsc().map(k => ({
+        key: k,
+        amount: Number(appState.periods[k].debtPayment) || 0
+      }));
+    }
+
+    function getDebtPaidUpTo(periodKey, inclusive) {
+      let total = 0;
+      for (const { key, amount } of getAllDebtPaymentsAsc()) {
+        if (inclusive ? comparePeriodKeys(key, periodKey) > 0 : comparePeriodKeys(key, periodKey) >= 0) break;
+        total += amount;
+      }
+      return total;
+    }
+
+    function calcDebtStatus(periodKey) {
+      const md = ensurePeriodData(periodKey);
+      const paidBefore = getDebtPaidUpTo(periodKey, false);
+      const paidThis = Number(md.debtPayment) || 0;
+      const totalPaid = paidBefore + paidThis;
+      const remaining = Math.max(0, DEBT_TOTAL - totalPaid);
+      const percent = DEBT_TOTAL > 0 ? Math.min(100, (totalPaid / DEBT_TOTAL) * 100) : 0;
+      const planned = isDebtDueInPeriod(periodKey) ? DEBT_MONTHLY : 0;
+      const monthsLeft = remaining > 0 ? Math.ceil(remaining / DEBT_MONTHLY) : 0;
+      let payoffDate = '—';
+      if (remaining <= 0) {
+        payoffDate = 'Погашен полностью';
+      } else if (monthsLeft > 0) {
+        const { year, startMonth } = parsePeriodKey(periodKey);
+        let m = startMonth + monthsLeft;
+        let y = year;
+        while (m > 12) { m -= 12; y++; }
+        payoffDate = '~14 ' + MONTHS_GEN[m - 1] + ' ' + y;
+      }
+      const paymentStatus = calcPlanStatus(planned, paidThis);
+      return { total: DEBT_TOTAL, planned, paidThis, totalPaid, remaining, percent, monthsLeft, payoffDate, paymentStatus };
+    }
+
+    function getNikitaSalaryPlan() { return NIKITA_RATE * NIKITA_DAYS; }
+
+    function calcIncome(md) {
+      const businessPlan = Math.min(15000, Math.max(0, Number(md.businessPlan) || 0));
+      const mainSources = [
+        { id: 'nadi', label: 'Зарплата Нади', plan: NADI_SALARY_PLAN, detail: '' },
+        { id: 'nikita', label: 'Зарплата Никиты', plan: getNikitaSalaryPlan(), detail: formatRub(NIKITA_RATE) + ' × ' + NIKITA_DAYS + ' дней' },
+        { id: 'rent', label: 'Доход от аренды квартиры', plan: RENT_INCOME_PLAN, detail: '' }
+      ];
+      const mainItems = mainSources.map(s => {
+        const fact = Number(md.incomeFact[s.id]) || 0;
+        const st = calcPlanStatus(s.plan, fact);
+        return { ...s, fact, ...st };
+      });
+      const totalMainPlan = mainItems.reduce((s, i) => s + i.plan, 0);
+      const totalMainFact = mainItems.reduce((s, i) => s + i.fact, 0);
+      const mainAgg = aggregateStatus(mainItems);
+      const businessFact = Number(md.incomeFact.business) || 0;
+      const businessSt = calcPlanStatus(businessPlan, businessFact);
+      const business = {
+        id: 'business',
+        label: 'Бизнес',
+        plan: businessPlan,
+        fact: businessFact,
+        detail: '0 – 15 000 ₽ · не входит в общий доход семьи',
+        isBusiness: true,
+        ...businessSt
+      };
+      return {
+        mainItems,
+        business,
+        mainAgg,
+        totalMainPlan,
+        totalMainFact,
+        totalMainRemaining: mainAgg.remaining,
+        items: mainItems,
+        totalPlan: totalMainPlan,
+        totalFact: totalMainFact,
+        totalRemaining: mainAgg.remaining
+      };
+    }
+
+    function getNikitaPaidDays(nikitaFact) {
+      if (!nikitaFact || nikitaFact <= 0) return 0;
+      return Math.min(NIKITA_DAYS, Math.floor(nikitaFact / NIKITA_RATE));
+    }
+
+    function calcAutoAllocations(income) {
+      const nadiItem = income.mainItems.find(i => i.id === 'nadi');
+      const nikitaItem = income.mainItems.find(i => i.id === 'nikita');
+      const nadiFact = nadiItem ? nadiItem.fact : 0;
+      const nadiPlan = nadiItem ? nadiItem.plan : NADI_SALARY_PLAN;
+      const nikitaFact = nikitaItem ? nikitaItem.fact : 0;
+
+      const planPiggy = Math.round(nadiPlan * 0.10);
+      const planNadiWants = Math.round(nadiPlan * 0.05);
+      const planPaidDays = NIKITA_DAYS;
+      const planNikitaWants = planPaidDays * NIKITA_WANTS_RATE;
+
+      const factPiggy = nadiFact > 0 ? Math.round(nadiFact * 0.10) : 0;
+      const factNadiWants = nadiFact > 0 ? Math.round(nadiFact * 0.05) : 0;
+      const paidDays = getNikitaPaidDays(nikitaFact);
+      const factNikitaWants = paidDays * NIKITA_WANTS_RATE;
+
+      const rawItems = [
+        { name: 'Копилка семьи', emoji: '🐷', plan: planPiggy, fact: factPiggy, formula: '10% от дохода Нади' },
+        { name: 'Надины хотелки', emoji: '✨', plan: planNadiWants, fact: factNadiWants, formula: '5% от дохода Нади' },
+        {
+          name: 'Хотелки Никиты', emoji: '🎯', plan: planNikitaWants, fact: factNikitaWants,
+          formula: formatRub(NIKITA_WANTS_RATE) + ' × оплаченные рабочие дни',
+          detail: nikitaFact > 0
+            ? 'Оплачено дней: ' + paidDays + ' из ' + NIKITA_DAYS
+            : 'План: ' + planPaidDays + ' рабочих дней'
+        }
+      ];
+      const items = rawItems.map(s => ({ ...s, ...calcPlanStatus(s.plan, s.fact) }));
+      return {
+        items,
+        totalPlan: items.reduce((s, i) => s + i.plan, 0),
+        totalFact: items.reduce((s, i) => s + i.fact, 0),
+        paidDays, planPaidDays
+      };
+    }
+
+    function calcExpenses(md, debtStatus, periodKey) {
+      const items = MANDATORY_EXPENSES.map(e => {
+        const fact = Number(md.expenseFact[e.id]) || 0;
+        const st = calcPlanStatus(e.plan, fact);
+        return { id: e.id, name: e.name, plan: e.plan, fact, type: 'mandatory', isMandatory: true, ...st };
+      });
+      if (isDebtDueInPeriod(periodKey) || debtStatus.paidThis > 0) {
+        const plan = debtStatus.planned;
+        const fact = debtStatus.paidThis;
+        const st = calcPlanStatus(plan, fact);
+        items.push({ id: 'nadiDebt', name: 'Платёж по долгу Нади', plan, fact, type: 'debt', isDebt: true, ...st });
+      }
+      (md.customExpenses || []).forEach((e, i) => {
+        const plan = Number(e.plan) || 0;
+        const fact = Number(e.fact) || 0;
+        const st = calcPlanStatus(plan, fact);
+        items.push({ id: 'custom_' + i, name: e.name, plan, fact, type: 'custom', index: i, ...st });
+      });
+      const totalPlan = items.reduce((s, e) => s + e.plan, 0);
+      const totalFact = items.reduce((s, e) => s + e.fact, 0);
+      const expensesAgg = aggregateStatus(items);
+      const expensesForBalance = items.reduce((s, e) => s + (e.fact > 0 ? e.fact : e.plan), 0);
+      return { items, totalPlan, totalFact, totalRemaining: expensesAgg.remaining, expensesAgg, expensesForBalance };
+    }
+
+    function calcSummary(periodKey) {
+      const md = ensurePeriodData(periodKey);
+      const income = calcIncome(md);
+      const autoAlloc = calcAutoAllocations(income);
+      const debt = calcDebtStatus(periodKey);
+      const expenses = calcExpenses(md, debt, periodKey);
+      const incomeForBalance = income.mainItems.reduce((s, i) => s + (i.fact > 0 ? i.fact : i.plan), 0);
+      const expensesForBalance = expenses.expensesForBalance;
+      const freeBalance = incomeForBalance - expensesForBalance;
+      const businessExtra = income.business.fact > 0 ? income.business.fact : 0;
+      return { income, autoAlloc, expenses, debt, freeBalance, incomeForBalance, expensesForBalance, businessExtra };
+    }
+
+    function periodHasActivity(key) {
+      const md = appState.periods[key];
+      if (!md) return false;
+      for (const v of Object.values(md.incomeFact || {})) if (Number(v) > 0) return true;
+      if (Number(md.debtPayment) > 0) return true;
+      if ((md.customExpenses || []).length > 0) return true;
+      for (const v of Object.values(md.expenseFact || {})) if (Number(v) > 0) return true;
+      for (const e of md.customExpenses || []) if (Number(e.fact) > 0) return true;
+      if (Number(md.businessPlan) > 0) return true;
+      return false;
+    }
+
+    function save() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+    }
+
+    function load() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const p = JSON.parse(raw);
+          appState.periods = p.periods || {};
+          appState.currentPeriodKey = p.currentPeriodKey || getPeriodKeyForDate();
+        } else {
+          appState.currentPeriodKey = getPeriodKeyForDate();
+        }
+      } catch (e) {
+        appState.currentPeriodKey = getPeriodKeyForDate();
+      }
+      if (!appState.currentPeriodKey) appState.currentPeriodKey = getPeriodKeyForDate();
+      ensurePeriodData(appState.currentPeriodKey);
+    }
+
+    function incomeActionBtns(id, fact) {
+      let btns = '<button class="btn btn--primary btn--sm" data-income-add="' + id + '">Внести сумму</button>';
+      if (fact > 0) {
+        btns += '<button class="btn btn--ghost btn--sm" data-income-edit="' + id + '">Изменить</button>';
+        btns += '<button class="btn btn--danger btn--sm" data-income-del="' + id + '">Удалить</button>';
+      }
+      return '<div class="row-actions">' + btns + '</div>';
+    }
+
+    function renderIncomeTable(md, income) {
+      const tbody = document.getElementById('incomeTable');
+      let html = income.mainItems.map(item => {
+        const detail = item.detail ? '<br><span class="hint">' + item.detail + '</span>' : '';
+        return '<tr class="' + rowClass(item).trim() + '"><td>' + alertIcon(item.status) + '<strong>' + item.label + '</strong>' + detail +
+          '<br>' + statusChip(item, 'income') + '</td>' +
+          '<td class="amount">' + formatRub(item.plan) + '</td>' +
+          '<td class="' + factCellClass(item, item.fact > 0) + '">' + formatRub(item.fact) + '</td>' +
+          diffCell(item, 'income') +
+          '<td>' + incomeActionBtns(item.id, item.fact) + '</td></tr>';
+      }).join('');
+      html += '<tr style="background:#f0fdf4"><td><strong>Общий доход семьи</strong></td>' +
+        '<td class="amount">' + formatRub(income.totalMainPlan) + '</td>' +
+        '<td class="amount amount--total">' + formatRub(income.totalMainFact) + '</td>' +
+        totalDiffCell(income.mainAgg, 'income') + '<td></td></tr>';
+      const b = income.business;
+      html += '<tr class="income-row--business' + rowClass(b) + '"><td>' + alertIcon(b.status) + '<strong>' + b.label + '</strong> <span class="badge badge--extra">доп. доход</span>' +
+        '<br><div class="range-wrap" style="margin-top:6px"><input type="range" min="0" max="15000" step="500" value="' + md.businessPlan + '" class="business-range">' +
+        '<span class="hint">' + b.detail + '</span></div><br>' + statusChip(b, 'income') + '</td>' +
+        '<td class="amount">' + formatRub(b.plan) + '</td>' +
+        '<td class="' + factCellClass(b, b.fact > 0) + '">' + formatRub(b.fact) + '</td>' +
+        diffCell(b, 'income') +
+        '<td>' + incomeActionBtns('business', b.fact) + '</td></tr>';
+      tbody.innerHTML = html;
+
+      tbody.querySelectorAll('[data-income-add]').forEach(btn => {
+        btn.addEventListener('click', () => openIncomeModal(btn.dataset.incomeAdd, 'add'));
+      });
+      tbody.querySelectorAll('[data-income-edit]').forEach(btn => {
+        btn.addEventListener('click', () => openIncomeModal(btn.dataset.incomeEdit, 'edit'));
+      });
+      tbody.querySelectorAll('[data-income-del]').forEach(btn => {
+        btn.addEventListener('click', () => deleteIncomeFact(btn.dataset.incomeDel));
+      });
+      tbody.querySelectorAll('.business-range').forEach(el => {
+        el.addEventListener('input', e => {
+          md.businessPlan = Number(e.target.value);
+          save(); render();
+        });
+      });
+    }
+
+    function renderAutoAllocations(autoAlloc) {
+      document.getElementById('autoAllocCards').innerHTML = autoAlloc.items.map(s => {
+        const cardCls = 'auto-card auto-card--' + s.status;
+        const factCls = s.status === 'over' ? 'amount--over' : s.status === 'under' || s.status === 'pending' ? 'amount--under' : s.status === 'done' ? 'amount--done' : '';
+        const detail = s.detail ? '<div class="hint" style="margin-top:4px">' + s.detail + '</div>' : '';
+        return '<div class="' + cardCls + '">' +
+          (s.status === 'over' ? '<div class="alert-icon" style="margin:0 auto 6px">!</div>' : '') +
+          '<div class="savings-card__emoji">' + s.emoji + '</div>' +
+          '<div class="savings-card__name">' + s.name + '</div>' +
+          '<div class="hint" style="margin-top:4px">План: ' + formatRub(s.plan) + '</div>' +
+          '<div class="savings-card__amount ' + factCls + '">Факт: ' + formatRub(s.fact) + '</div>' +
+          '<div style="margin-top:6px">' + statusChip(s, 'income') + '</div>' +
+          '<div class="savings-card__formula">' + s.formula + '</div>' + detail + '</div>';
+      }).join('') +
+        '<div class="auto-total">' +
+        '<div class="hint">Итого автоматических отчислений (информационно)</div>' +
+        '<div class="savings-card__amount" style="color:var(--text)">План: ' + formatRub(autoAlloc.totalPlan) +
+        ' · Факт: ' + formatRub(autoAlloc.totalFact) + '</div></div>';
+    }
+
+    function expenseActionBtns(e) {
+      const key = e.type + ':' + (e.type === 'custom' ? e.index : e.id);
+      let btns = '<button class="btn btn--primary btn--sm" data-exp-add="' + key + '">Внести сумму</button>';
+      if (e.fact > 0) {
+        btns += '<button class="btn btn--ghost btn--sm" data-exp-edit="' + key + '">Изменить</button>';
+        btns += '<button class="btn btn--danger btn--sm" data-exp-del="' + key + '">Удалить</button>';
+      }
+      if (e.type === 'custom') {
+        btns += '<button class="btn btn--danger btn--sm" data-exp-rmcat="' + e.index + '">✕</button>';
+      }
+      return '<div class="row-actions">' + btns + '</div>';
+    }
+
+    function renderExpenses(md, expenses) {
+      const tbody = document.getElementById('expenseTable');
+      tbody.innerHTML = expenses.items.map(e => {
+        const badge = e.isMandatory ? '<span class="badge badge--auto">обяз.</span>' :
+          e.isDebt ? '<span class="badge badge--due">долг</span>' : '';
+        return '<tr class="' + rowClass(e).trim() + '"><td>' + alertIcon(e.status) + e.name + ' ' + badge +
+          '<br>' + statusChip(e, 'expense') + '</td>' +
+          '<td class="amount">' + formatRub(e.plan) + '</td>' +
+          '<td class="' + factCellClass(e, e.fact > 0) + '">' + formatRub(e.fact) + '</td>' +
+          diffCell(e, 'expense') +
+          '<td>' + expenseActionBtns(e) + '</td></tr>';
+      }).join('') +
+        '<tr style="background:#fef2f2"><td><strong>Общие расходы</strong>' +
+        (expenses.expensesAgg.hasOver ? ' <span class="alert-icon">!</span>' : '') + '</td>' +
+        '<td class="amount">' + formatRub(expenses.totalPlan) + '</td>' +
+        '<td class="amount' + (expenses.expensesAgg.hasOver ? ' amount--over' : '') + '">' + formatRub(expenses.totalFact) + '</td>' +
+        totalDiffCell(expenses.expensesAgg, 'expense') + '<td></td></tr>';
+
+      tbody.querySelectorAll('[data-exp-add]').forEach(btn => {
+        btn.addEventListener('click', () => openExpensePayModal(btn.dataset.expAdd, 'add'));
+      });
+      tbody.querySelectorAll('[data-exp-edit]').forEach(btn => {
+        btn.addEventListener('click', () => openExpensePayModal(btn.dataset.expEdit, 'edit'));
+      });
+      tbody.querySelectorAll('[data-exp-del]').forEach(btn => {
+        btn.addEventListener('click', () => deleteExpenseFact(btn.dataset.expDel));
+      });
+      tbody.querySelectorAll('[data-exp-rmcat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (!confirm('Удалить категорию расхода?')) return;
+          md.customExpenses.splice(Number(btn.dataset.expRmcat), 1);
+          save(); render();
+        });
+      });
+    }
+
+    function renderDebt(periodKey, debt) {
+      const due = isDebtDueInPeriod(periodKey);
+      const ps = debt.paymentStatus;
+      const payStatCls = due ? ' debt-stat--' + ps.status : '';
+      const payAlert = ps.status === 'over' ? '<span class="alert-icon" style="margin-left:6px">!</span>' : '';
+      const remainingCls = debt.remaining <= 0 ? ' debt-stat--done' : '';
+      const paidCls = debt.totalPaid > 0 ? ' debt-stat--under' : '';
+
+      document.getElementById('debtBadge').textContent = 'Остаток: ' + formatRub(debt.remaining);
+      document.getElementById('debtSection').innerHTML =
+        '<div class="debt-grid">' +
+        '<div class="debt-stat"><div class="debt-stat__label">Общая сумма долга</div><div class="debt-stat__value">' + formatRub(debt.total) + '</div></div>' +
+        '<div class="debt-stat' + paidCls + '"><div class="debt-stat__label">Фактически выплачено</div><div class="debt-stat__value">' + formatRub(debt.totalPaid) + '</div></div>' +
+        '<div class="debt-stat' + remainingCls + '"><div class="debt-stat__label">Остаток долга</div><div class="debt-stat__value">' + formatRub(debt.remaining) + '</div></div>' +
+        '<div class="debt-stat"><div class="debt-stat__label">Процент погашения</div><div class="debt-stat__value">' + debt.percent.toFixed(1) + '%</div></div>' +
+        '</div>' +
+        '<div class="progress-bar"><div class="progress-bar__fill" style="width:' + debt.percent + '%"></div></div>' +
+        '<div class="debt-grid debt-grid--secondary">' +
+        '<div class="debt-stat' + payStatCls + '"><div class="debt-stat__label">Платёж за период' + payAlert + '</div><div class="debt-stat__value">' + formatRub(debt.paidThis) + '</div>' +
+        (due ? '<div style="margin-top:8px">' + statusChip(ps, 'expense') + '</div>' : '') + '</div>' +
+        '<div class="debt-stat"><div class="debt-stat__label">Плановый платёж</div><div class="debt-stat__value">' + (due ? formatRub(debt.planned) + ' / мес.' : '—') + '</div>' +
+        '<div class="hint" style="margin-top:6px">Полное погашение: ' + debt.payoffDate + '</div></div>' +
+        '</div>' +
+        '<p class="hint" style="margin-top:14px">Начало выплат: с 1 августа · Платежи суммируются по всем периодам · Можно внести больше плана</p>' +
+        '<div class="debt-pay-row">' +
+        '<label class="hint" style="font-weight:600">Внести платёж за период:</label>' +
+        '<input type="number" class="input-text" id="debtPaymentInput" min="0" step="1000" value="' + (debt.paidThis || '') + '" placeholder="' + (due ? DEBT_MONTHLY : 0) + '">' +
+        '<button class="btn btn--primary btn--sm" id="btnSaveDebt">Сохранить</button>' +
+        (due ? '<span class="badge badge--due">План: ' + formatRub(DEBT_MONTHLY) + '</span>' : '<span class="hint">В этом периоде платёж не требуется</span>') +
+        '</div>';
+
+      document.getElementById('btnSaveDebt').addEventListener('click', () => {
+        const val = Number(document.getElementById('debtPaymentInput').value) || 0;
+        const md = ensurePeriodData(periodKey);
+        md.debtPayment = val;
+        save();
+        render();
+      });
+    }
+
+    function renderDashboard(s) {
+      const dashInc = document.getElementById('dashIncome');
+      const dashExp = document.getElementById('dashExpenses');
+      const dashDebt = document.getElementById('dashDebt');
+      dashInc.textContent = formatRub(s.incomeForBalance);
+      dashExp.textContent = formatRub(s.expensesForBalance);
+      dashExp.style.color = s.expenses.expensesAgg.hasOver ? '#dc2626' : '';
+      dashDebt.textContent = formatRub(s.debt.remaining);
+      dashDebt.style.color = s.debt.remaining <= 0 ? '#059669' : s.debt.totalPaid > 0 ? 'var(--debt)' : '';
+      document.getElementById('dashBalance').textContent = formatRub(s.freeBalance);
+      const incWarn = s.income.mainAgg.hasOver ? ' · ⚠ Превышение' : '';
+      document.getElementById('incomeBadge').textContent =
+        'Семья: ' + formatRub(s.income.totalMainFact) + ' / ' + formatRub(s.income.totalMainPlan) + incWarn +
+        (s.businessExtra ? ' · Бизнес: ' + formatRub(s.businessExtra) : '');
+      const expWarn = s.expenses.expensesAgg.hasOver ? ' · ⚠ Перерасход' : '';
+      document.getElementById('expenseBadge').textContent =
+        'Факт: ' + formatRub(s.expenses.totalFact) + ' · План: ' + formatRub(s.expenses.totalPlan) + expWarn;
+    }
+
+    function renderTotals(s) {
+      document.getElementById('totalsGrid').innerHTML =
+        '<div class="total-card total-card--income"><div class="total-card__label">Общий доход</div><div class="total-card__value">' + formatRub(s.incomeForBalance) + '</div><div class="total-card__formula">Основные источники · Бизнес отдельно: ' + formatRub(s.businessExtra) + '</div></div>' +
+        '<div class="total-card total-card--expense"><div class="total-card__label">Общие расходы</div><div class="total-card__value">' + formatRub(s.expensesForBalance) + '</div><div class="total-card__formula">Обязательные + долг + доп.</div></div>' +
+        '<div class="total-card total-card--debt"><div class="total-card__label">Долг Нади</div><div class="total-card__value">' + formatRub(s.debt.remaining) + '</div><div class="total-card__formula">Выплачено: ' + formatRub(s.debt.totalPaid) + ' · ' + s.debt.percent.toFixed(1) + '%</div></div>' +
+        '<div class="total-card total-card--balance"><div class="total-card__label">Свободный остаток</div><div class="total-card__value">' + formatRub(s.freeBalance) + '</div><div class="total-card__formula">Доход − Расходы</div></div>';
+    }
+
+    function renderArchive() {
+      const list = document.getElementById('archiveList');
+      const keys = listAllSavedPeriodKeysAsc().filter(k => periodHasActivity(k) || k === appState.currentPeriodKey);
+      if (!keys.length) {
+        keys.push(appState.currentPeriodKey);
+      }
+      const unique = [...new Set(keys)].sort(comparePeriodKeys).reverse();
+
+      if (!unique.length) {
+        list.innerHTML = '<div class="archive-empty">Архив пуст. Данные появятся после внесения сумм.</div>';
+        return;
+      }
+
+      list.innerHTML = unique.map(k => {
+        const s = calcSummary(k);
+        const active = k === appState.currentPeriodKey ? ' active' : '';
+        return '<div class="archive-item' + active + '" data-key="' + k + '">' +
+          '<div class="archive-item__period">' + formatPeriodLabel(k) + '</div>' +
+          '<div class="archive-item__stats">' +
+          '<span>Доход: <strong style="color:var(--income)">' + formatRub(s.incomeForBalance) + '</strong></span>' +
+          '<span>Расход: <strong style="color:var(--expense)">' + formatRub(s.expensesForBalance) + '</strong></span>' +
+          '<span>Остаток: <strong style="color:var(--balance)">' + formatRub(s.freeBalance) + '</strong></span>' +
+          '</div></div>';
+      }).join('');
+
+      list.querySelectorAll('.archive-item').forEach(el => {
+        el.addEventListener('click', () => {
+          appState.currentPeriodKey = el.dataset.key;
+          const y = parsePeriodKey(appState.currentPeriodKey).year;
+          document.getElementById('yearSelect').value = y;
+          updatePeriodSelect();
+          document.getElementById('periodSelect').value = appState.currentPeriodKey;
+          save(); render();
+        });
+      });
+    }
+
+    const CHART_COLORS = ['#dc2626','#f97316','#eab308','#84cc16','#06b6d4','#8b5cf6','#ec4899','#64748b','#059669','#3b82f6','#d97706','#ef4444','#10b981','#6366f1'];
+
+    function destroyChart(id) { if (charts[id]) { charts[id].destroy(); charts[id] = null; } }
+
+    function chartOpts(rubTicks) {
+      return {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom', labels: { padding: 12, usePointStyle: true, font: { size: 10 } } },
+          tooltip: { callbacks: { label: ctx => ' ' + formatRub(ctx.parsed !== undefined ? ctx.parsed : ctx.raw) } }
+        },
+        scales: rubTicks ? {
+          y: { beginAtZero: true, ticks: { callback: v => formatRub(v) }, grid: { color: '#e2e8f0' } },
+          x: { grid: { display: false } }
+        } : undefined
+      };
+    }
+
+    function updatePeriodCharts(s) {
+      destroyChart('expenses'); destroyChart('income'); destroyChart('bar');
+      const expVal = e => e.fact > 0 ? e.fact : e.plan;
+      const incVal = i => i.fact > 0 ? i.fact : i.plan;
+      const expItems = s.expenses.items.filter(e => expVal(e) > 0);
+      const incItems = s.income.mainItems.filter(i => incVal(i) > 0);
+
+      charts.expenses = new Chart(document.getElementById('chartExpenses'), {
+        type: 'doughnut',
+        data: {
+          labels: expItems.length ? expItems.map(e => e.name) : ['Нет данных'],
+          datasets: [{ data: expItems.length ? expItems.map(expVal) : [1], backgroundColor: CHART_COLORS, borderWidth: 2, borderColor: '#fff' }]
+        },
+        options: { ...chartOpts(), cutout: '55%' }
+      });
+
+      charts.income = new Chart(document.getElementById('chartIncome'), {
+        type: 'doughnut',
+        data: {
+          labels: incItems.length ? incItems.map(i => i.label) : ['Нет данных'],
+          datasets: [{ data: incItems.length ? incItems.map(incVal) : [1], backgroundColor: ['#059669','#10b981','#34d399','#6ee7b7'], borderWidth: 2, borderColor: '#fff' }]
+        },
+        options: { ...chartOpts(), cutout: '55%' }
+      });
+
+      charts.bar = new Chart(document.getElementById('chartBar'), {
+        type: 'bar',
+        data: {
+          labels: ['Доходы', 'Расходы', 'Остаток'],
+          datasets: [{ data: [s.incomeForBalance, s.expensesForBalance, s.freeBalance], backgroundColor: ['#059669','#dc2626','#0891b2'], borderRadius: 8 }]
+        },
+        options: { ...chartOpts(true), plugins: { ...chartOpts(true).plugins, legend: { display: false } } }
+      });
+    }
+
+    function updateCrossAnalytics() {
+      const keys = listAllSavedPeriodKeysAsc().filter(k => periodHasActivity(k));
+      const note = document.getElementById('analyticsNote');
+      ['compareExp','compareInc','topCat','expDyn','incDyn','result'].forEach(destroyChart);
+
+      if (keys.length < 1) {
+        note.style.display = 'block';
+        note.textContent = 'Аналитика по периодам появится после сохранения данных хотя бы за один период.';
+        return;
+      }
+      note.style.display = 'none';
+
+      const labels = keys.map(formatPeriodLabelShort);
+      const summaries = keys.map(calcSummary);
+      const expData = summaries.map(s => s.expensesForBalance);
+      const incData = summaries.map(s => s.incomeForBalance);
+      const resultData = summaries.map(s => s.freeBalance);
+
+      charts.compareExp = new Chart(document.getElementById('chartCompareExp'), {
+        type: 'bar',
+        data: { labels, datasets: [{ label: 'Расходы', data: expData, backgroundColor: '#dc2626', borderRadius: 6 }] },
+        options: { ...chartOpts(true), plugins: { ...chartOpts(true).plugins, legend: { display: false } } }
+      });
+
+      charts.compareInc = new Chart(document.getElementById('chartCompareInc'), {
+        type: 'bar',
+        data: { labels, datasets: [{ label: 'Доходы', data: incData, backgroundColor: '#059669', borderRadius: 6 }] },
+        options: { ...chartOpts(true), plugins: { ...chartOpts(true).plugins, legend: { display: false } } }
+      });
+
+      const catTotals = {};
+      keys.forEach(k => {
+        const exp = calcExpenses(ensurePeriodData(k), calcDebtStatus(k), k);
+        exp.items.forEach(e => {
+          const amt = e.fact > 0 ? e.fact : e.plan;
+          catTotals[e.name] = (catTotals[e.name] || 0) + amt;
+        });
+      });
+      const sortedCats = Object.entries(catTotals).sort((a, b) => b[1] - a[1]).slice(0, 10);
+
+      charts.topCat = new Chart(document.getElementById('chartTopCat'), {
+        type: 'bar',
+        data: {
+          labels: sortedCats.map(c => c[0]),
+          datasets: [{ data: sortedCats.map(c => c[1]), backgroundColor: CHART_COLORS, borderRadius: 6 }]
+        },
+        options: { indexAxis: 'y', ...chartOpts(true), plugins: { ...chartOpts(true).plugins, legend: { display: false } } }
+      });
+
+      charts.expDyn = new Chart(document.getElementById('chartExpDyn'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{ label: 'Расходы', data: expData, borderColor: '#dc2626', backgroundColor: 'rgba(220,38,38,0.1)', fill: true, tension: 0.3 }]
+        },
+        options: chartOpts(true)
+      });
+
+      charts.incDyn = new Chart(document.getElementById('chartIncDyn'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{ label: 'Доходы', data: incData, borderColor: '#059669', backgroundColor: 'rgba(5,150,105,0.1)', fill: true, tension: 0.3 }]
+        },
+        options: chartOpts(true)
+      });
+
+      charts.result = new Chart(document.getElementById('chartResult'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Остаток',
+            data: resultData,
+            backgroundColor: resultData.map(v => v >= 0 ? '#0891b2' : '#dc2626'),
+            borderRadius: 6
+          }]
+        },
+        options: { ...chartOpts(true), plugins: { ...chartOpts(true).plugins, legend: { display: false } } }
+      });
+    }
+
+    function render() {
+      const key = appState.currentPeriodKey;
+      ensurePeriodData(key);
+      const md = appState.periods[key];
+      const summary = calcSummary(key);
+
+      document.getElementById('periodLabel').textContent = '📅 ' + formatPeriodLabel(key);
+      document.getElementById('footerPeriod').textContent = formatPeriodLabel(key);
+
+      renderIncomeTable(md, summary.income);
+      renderAutoAllocations(summary.autoAlloc);
+      renderExpenses(md, summary.expenses);
+      renderDebt(key, summary.debt);
+      renderDashboard(summary);
+      renderTotals(summary);
+      renderArchive();
+      updatePeriodCharts(summary);
+      updateCrossAnalytics();
+    }
+
+    function updatePeriodSelect() {
+      const year = Number(document.getElementById('yearSelect').value);
+      const sel = document.getElementById('periodSelect');
+      sel.innerHTML = listPeriodKeysForYear(year).map(k =>
+        '<option value="' + k + '">' + formatPeriodLabel(k) + '</option>'
+      ).join('');
+      if (!appState.currentPeriodKey || parsePeriodKey(appState.currentPeriodKey).year !== year) {
+        const nowKey = getPeriodKeyForDate();
+        if (parsePeriodKey(nowKey).year === year) sel.value = nowKey;
+        else sel.value = formatPeriodKey(year, 1);
+      } else {
+        sel.value = appState.currentPeriodKey;
+      }
+    }
+
+    function initSelectors() {
+      const yearSel = document.getElementById('yearSelect');
+      yearSel.innerHTML = getYearRange().map(y => '<option value="' + y + '">' + y + '</option>').join('');
+      const curYear = parsePeriodKey(appState.currentPeriodKey).year;
+      yearSel.value = curYear;
+      updatePeriodSelect();
+
+      yearSel.addEventListener('change', () => { updatePeriodSelect(); changePeriod(); });
+      document.getElementById('periodSelect').addEventListener('change', changePeriod);
+    }
+
+    function changePeriod() {
+      appState.currentPeriodKey = document.getElementById('periodSelect').value;
+      ensurePeriodData(appState.currentPeriodKey);
+      save(); render();
+    }
+
+    function getIncomeItem(income, id) {
+      if (id === 'business') return income.business;
+      return income.mainItems.find(i => i.id === id);
+    }
+
+    function openIncomeModal(id, mode) {
+      incomeModalId = id;
+      incomeModalMode = mode || 'add';
+      const md = ensurePeriodData(appState.currentPeriodKey);
+      const income = calcIncome(md);
+      const item = getIncomeItem(income, id);
+      const isEdit = incomeModalMode === 'edit';
+      document.getElementById('incomeModalTitle').textContent = (isEdit ? 'Изменить сумму: ' : 'Внести сумму: ') + item.label;
+      document.getElementById('incomeModalHint').textContent = 'План: ' + formatRub(item.plan) + ' · Уже внесено: ' + formatRub(item.fact) +
+        (item.status === 'over' ? ' · Превышение: +' + formatRub(item.overshoot).slice(1) : ' · Осталось: ' + formatRub(item.remaining));
+      document.getElementById('incomeAmount').value = isEdit ? item.fact : '';
+      document.getElementById('incomeModal').classList.add('active');
+      document.getElementById('incomeAmount').focus();
+    }
+
+    function closeIncomeModal() {
+      document.getElementById('incomeModal').classList.remove('active');
+      incomeModalId = null;
+      incomeModalMode = 'add';
+    }
+
+    function deleteIncomeFact(id) {
+      if (!confirm('Удалить внесённую сумму?')) return;
+      const md = ensurePeriodData(appState.currentPeriodKey);
+      md.incomeFact[id] = 0;
+      save(); render();
+    }
+
+    function saveIncome() {
+      const amount = Number(document.getElementById('incomeAmount').value);
+      if (isNaN(amount) || amount < 0) { alert('Введите корректную сумму'); return; }
+      const md = ensurePeriodData(appState.currentPeriodKey);
+      if (incomeModalMode === 'edit') {
+        md.incomeFact[incomeModalId] = amount;
+      } else {
+        md.incomeFact[incomeModalId] = (Number(md.incomeFact[incomeModalId]) || 0) + amount;
+      }
+      save(); closeIncomeModal(); render();
+    }
+
+    function parseExpenseKey(key) {
+      const [type, id] = key.split(':');
+      return { type, id };
+    }
+
+    function getExpenseFact(md, target) {
+      if (target.type === 'mandatory') return Number(md.expenseFact[target.id]) || 0;
+      if (target.type === 'debt') return Number(md.debtPayment) || 0;
+      if (target.type === 'custom') return Number(md.customExpenses[target.id].fact) || 0;
+      return 0;
+    }
+
+    function setExpenseFact(md, target, value) {
+      if (target.type === 'mandatory') md.expenseFact[target.id] = value;
+      else if (target.type === 'debt') md.debtPayment = value;
+      else if (target.type === 'custom') md.customExpenses[target.id].fact = value;
+    }
+
+    function getExpenseItemForTarget(md, target, periodKey) {
+      const expenses = calcExpenses(md, calcDebtStatus(periodKey), periodKey);
+      if (target.type === 'custom') return expenses.items.find(e => e.type === 'custom' && e.index === +target.id);
+      return expenses.items.find(e => e.id === target.id);
+    }
+
+    function openExpensePayModal(key, mode) {
+      const parsed = parseExpenseKey(key);
+      expensePayTarget = { type: parsed.type, id: parsed.id };
+      expensePayMode = mode || 'add';
+      const md = ensurePeriodData(appState.currentPeriodKey);
+      const item = getExpenseItemForTarget(md, expensePayTarget, appState.currentPeriodKey);
+      if (!item) return;
+      const isEdit = expensePayMode === 'edit';
+      document.getElementById('expensePayModalTitle').textContent = (isEdit ? 'Изменить сумму: ' : 'Внести сумму: ') + item.name;
+      document.getElementById('expensePayModalHint').textContent = 'План: ' + formatRub(item.plan) + ' · Уже внесено: ' + formatRub(item.fact) +
+        (item.status === 'over' ? ' · Перерасход: +' + formatRub(item.overshoot).slice(1) : ' · Осталось: ' + formatRub(item.remaining));
+      document.getElementById('expensePayAmountLabel').textContent = isEdit ? 'Новая сумма (факт, ₽)' : 'Сумма к внесению (₽)';
+      document.getElementById('expensePayAmount').value = isEdit ? item.fact : '';
+      document.getElementById('expensePayModal').classList.add('active');
+      document.getElementById('expensePayAmount').focus();
+    }
+
+    function closeExpensePayModal() {
+      document.getElementById('expensePayModal').classList.remove('active');
+      expensePayTarget = null;
+      expensePayMode = 'add';
+    }
+
+    function deleteExpenseFact(key) {
+      if (!confirm('Удалить внесённую сумму?')) return;
+      const md = ensurePeriodData(appState.currentPeriodKey);
+      setExpenseFact(md, parseExpenseKey(key), 0);
+      save(); render();
+    }
+
+    function saveExpensePay() {
+      const amount = Number(document.getElementById('expensePayAmount').value);
+      if (isNaN(amount) || amount < 0) { alert('Введите корректную сумму'); return; }
+      const md = ensurePeriodData(appState.currentPeriodKey);
+      const current = getExpenseFact(md, expensePayTarget);
+      const newVal = expensePayMode === 'edit' ? amount : current + amount;
+      setExpenseFact(md, expensePayTarget, newVal);
+      save(); closeExpensePayModal(); render();
+    }
+
+    function resetPeriod() {
+      const label = formatPeriodLabel(appState.currentPeriodKey);
+      if (!confirm('Сбросить все данные за период «' + label + '»?')) return;
+      delete appState.periods[appState.currentPeriodKey];
+      ensurePeriodData(appState.currentPeriodKey);
+      save(); render();
+    }
+
+    function openExpenseModal() {
+      document.getElementById('expenseName').value = '';
+      document.getElementById('expenseAmount').value = '';
+      document.getElementById('expenseModal').classList.add('active');
+    }
+
+    function closeExpenseModal() { document.getElementById('expenseModal').classList.remove('active'); }
+
+    function saveExpense() {
+      const name = document.getElementById('expenseName').value.trim();
+      const amount = Number(document.getElementById('expenseAmount').value);
+      if (!name) { alert('Введите название'); return; }
+      if (isNaN(amount) || amount < 0) { alert('Введите корректную сумму'); return; }
+      const md = ensurePeriodData(appState.currentPeriodKey);
+      md.customExpenses.push({ name, plan: amount, fact: 0 });
+      save(); closeExpenseModal(); render();
+    }
+
+    async function exportPDF() {
+      const btn = document.getElementById('btnExport');
+      btn.disabled = true; btn.textContent = 'Генерация…';
+      try {
+        const canvas = await html2canvas(document.getElementById('exportArea'), { scale: 2, backgroundColor: '#f4f6fb' });
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF('p', 'mm', 'a4');
+        const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight(), m = 10;
+        const iw = pw - m * 2, ih = (canvas.height * iw) / canvas.width;
+        pdf.setFontSize(12);
+        pdf.text('Бюджет — ' + formatPeriodLabel(appState.currentPeriodKey), m, 8);
+        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', m, m, iw, ih);
+        let left = ih - (ph - m);
+        while (left > 0) {
+          pdf.addPage();
+          pdf.addImage(canvas.toDataURL('image/png'), 'PNG', m, m - (ih - left), iw, ih);
+          left -= ph;
+        }
+        pdf.save('бюджет_' + appState.currentPeriodKey + '.pdf');
+      } catch (e) { alert('Ошибка создания PDF'); }
+      finally { btn.disabled = false; btn.textContent = '📄 PDF'; }
+    }
+
+    document.getElementById('btnReset').addEventListener('click', resetPeriod);
+    document.getElementById('btnAddExpense').addEventListener('click', openExpenseModal);
+    document.getElementById('btnCancelExpense').addEventListener('click', closeExpenseModal);
+    document.getElementById('btnSaveExpense').addEventListener('click', saveExpense);
+    document.getElementById('btnCancelIncome').addEventListener('click', closeIncomeModal);
+    document.getElementById('btnSaveIncome').addEventListener('click', saveIncome);
+    document.getElementById('btnExport').addEventListener('click', exportPDF);
+    document.getElementById('expenseModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeExpenseModal(); });
+    document.getElementById('expensePayModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeExpensePayModal(); });
+    document.getElementById('incomeModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeIncomeModal(); });
+    document.getElementById('btnCancelExpensePay').addEventListener('click', closeExpensePayModal);
+    document.getElementById('btnSaveExpensePay').addEventListener('click', saveExpensePay);
+
+    load();
+    initSelectors();
+    render();
+  </script>
+</body>
+</html>
